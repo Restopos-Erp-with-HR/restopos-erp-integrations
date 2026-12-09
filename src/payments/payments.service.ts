@@ -12,6 +12,23 @@ import {
   CreateTapChargeDto,
 } from './dto/create-payment.dto';
 
+export interface TapWebhookPayload extends Record<string, unknown> {
+  id?: string;
+  amount?: number | string;
+  currency?: string;
+  status?: string;
+  created?: string | number;
+  reference?: { gateway?: string; payment?: string };
+  transaction?: { created?: string | number };
+}
+
+export interface MoyasarWebhookPayload extends Record<string, unknown> {
+  id?: string;
+  type?: string;
+  secret_token?: string;
+  data?: { id?: string; status?: string };
+}
+
 interface TapCharge {
   id: string;
   status: string;
@@ -168,7 +185,7 @@ export class PaymentsService {
     }
   }
 
-  verifyTapWebhook(payload: Record<string, any>, receivedHash: string): void {
+  verifyTapWebhook(payload: TapWebhookPayload, receivedHash: string): void {
     const secret = this.requiredConfig('tapSecretKey');
     const reference = payload.reference ?? {};
     const transaction = payload.transaction ?? {};
@@ -205,7 +222,7 @@ export class PaymentsService {
   }
 
   verifyMoyasarWebhook(
-    payload: Record<string, any>,
+    payload: MoyasarWebhookPayload,
     receivedSecret?: string,
   ): void {
     const expected = this.requiredConfig('moyasarWebhookSecret');
