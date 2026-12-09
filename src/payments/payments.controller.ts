@@ -4,6 +4,8 @@ import {
   Controller,
   Get,
   Headers,
+  HttpCode,
+  HttpStatus,
   Param,
   Post,
   UseGuards,
@@ -19,11 +21,15 @@ import {
   PaymentsService,
   TapWebhookPayload,
 } from './payments.service';
+import { WebhookEventQueueService } from './webhook-event-queue.service';
 
 @ApiTags('payments')
 @Controller()
 export class PaymentsController {
-  constructor(private readonly payments: PaymentsService) {}
+  constructor(
+    private readonly payments: PaymentsService,
+    private readonly events: WebhookEventQueueService,
+  ) {}
 
   @Post('payments/tap/charges')
   @UseGuards(IntegrationApiKeyGuard)
@@ -65,35 +71,50 @@ export class PaymentsController {
   }
 
   @Post('webhooks/tap')
+  @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({ summary: 'Verify and accept a Tap payment webhook.' })
   tapWebhook(
     @Body() payload: TapWebhookPayload,
     @Headers('hashstring') hashstring?: string,
   ) {
     this.payments.verifyTapWebhook(payload, hashstring ?? '');
-    return {
-      accepted: true,
+    return this.events.enqueue({
       provider: 'tap',
-      eventId: payload.id ?? null,
-      paymentId: payload.id ?? null,
-      status: payload.status ?? null,
-    };
+      eventId: String(payload.id ?? ''),
+      paymentId: String(payload.id ?? ''),
+      status: String(payload.status ?? ''),
+      ...(typeof payload.amount === 'number' ? { amount: payload.amount } : {}),
+      ...(payload.currency ? { currency: payload.currency } : {}),
+      ...(payload.reference?.order ? { orderId: payload.reference.order } : {}),
+      ...(payload.transaction?.created
+        ? { occurredAt: String(payload.transaction.created) }
+        : {}),
+    });
   }
 
   @Post('webhooks/moyasar')
+  @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({ summary: 'Verify and accept a Moyasar payment webhook.' })
   moyasarWebhook(
     @Body() payload: MoyasarWebhookPayload,
     @Headers('x-event-secret') eventSecret?: string,
   ) {
     this.payments.verifyMoyasarWebhook(payload, eventSecret);
-    return {
-      accepted: true,
+    if (!payload.type?.startsWith('payment_') || !payload.data?.id) {
+      return { accepted: true, provider: 'moyasar', eventType: payload.type ?? null };
+    }
+    return this.events.enqueue({
       provider: 'moyasar',
-      eventId: payload.id ?? null,
-      eventType: payload.type ?? null,
-      paymentId: payload.data?.id ?? null,
-      status: payload.data?.status ?? null,
-    };
+      eventId: String(payload.id ?? ''),
+      paymentId: payload.data.id,
+      status: String(payload.data.status ?? ''),
+      ...(typeof payload.data.amount === 'number'
+        ? { amount: payload.data.amount }
+        : {}),
+      ...(payload.data.currency ? { currency: payload.data.currency } : {}),
+      ...(payload.data.invoice_id ? { orderId: payload.data.invoice_id } : {}),
+      ...(payload.created_at ? { occurredAt: payload.created_at } : {}),
+      ...(payload.data.metadata ? { metadata: payload.data.metadata } : {}),
+    });
   }
 }
