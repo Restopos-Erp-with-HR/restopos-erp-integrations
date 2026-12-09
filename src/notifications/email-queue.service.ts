@@ -24,6 +24,28 @@ type EmailJob = {
 };
 type EmailPayload = Pick<QueueEmailDto, 'to' | 'subject' | 'text' | 'html'>;
 
+const ENQUEUE_EMAIL_SCRIPT = `
+if ARGV[7] == '1' then
+  local existing = redis.call('GET', KEYS[1])
+  if existing then
+    return {existing, 0}
+  end
+  redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
+end
+redis.call('ZADD', KEYS[2], ARGV[3], ARGV[4])
+redis.call(
+  'HSET',
+  KEYS[3],
+  'tenantId', ARGV[5],
+  'status', 'queued',
+  'attempts', '0',
+  'createdAt', ARGV[6],
+  'updatedAt', ARGV[6]
+)
+redis.call('EXPIRE', KEYS[3], 7776000)
+return {ARGV[1], 1}
+`;
+
 const CLAIM_DUE_SCRIPT = `
 local items = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', ARGV[1], 'LIMIT', 0, ARGV[3])
 local claimed = {}
@@ -65,7 +87,9 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
       maxRetriesPerRequest: 1,
       enableOfflineQueue: false,
     });
-    this.redis.on('error', (error) => this.logger.warn(`Redis queue connection: ${error.message}`));
+    this.redis.on('error', (error) =>
+      this.logger.warn(`Redis queue connection: ${error.message}`),
+    );
   }
 
   async onModuleInit(): Promise<void> {
@@ -96,50 +120,31 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
 
     const idempotencyRedisKey = input.idempotencyKey
       ? `restopos:notifications:email:idempotency:${input.tenantId}:${input.idempotencyKey}`
-      : undefined;
-    if (idempotencyRedisKey) {
-      const existingId = await this.redis.get(idempotencyRedisKey);
-      if (existingId) {
-        const existingStatus = await this.getStatus(existingId, input.tenantId);
-        return { id: existingId, status: existingStatus?.status ?? 'queued', duplicate: true };
-      }
+      : this.statusKey(job.id);
+    const result = (await this.redis.eval(
+      ENQUEUE_EMAIL_SCRIPT,
+      3,
+      idempotencyRedisKey,
+      this.queueKey,
+      this.statusKey(job.id),
+      job.id,
+      '604800',
+      String(Date.now()),
+      JSON.stringify(job),
+      job.tenantId,
+      job.createdAt,
+      input.idempotencyKey ? '1' : '0',
+    )) as [string, number];
+    const [id, created] = result;
+    if (Number(created) === 0) {
+      const existingStatus = await this.getStatus(id, input.tenantId);
+      return {
+        id,
+        status: existingStatus?.status ?? 'queued',
+        duplicate: true,
+      };
     }
-
-    const job: EmailJob = {
-      id: randomUUID(),
-      tenantId: input.tenantId,
-      idempotencyKey: input.idempotencyKey,
-      attempts: 0,
-      createdAt: new Date().toISOString(),
-      encryptedPayload: this.encryptPayload({
-        to: input.to,
-        subject: input.subject,
-        text: input.text,
-        html: input.html,
-      }),
-    };
-
-    if (idempotencyRedisKey) {
-      const claimed = await this.redis.set(idempotencyRedisKey, job.id, 'EX', 604800, 'NX');
-      if (claimed !== 'OK') {
-        const existingId = await this.redis.get(idempotencyRedisKey);
-        if (existingId) {
-          const existingStatus = await this.getStatus(existingId, input.tenantId);
-          return { id: existingId, status: existingStatus?.status ?? 'queued', duplicate: true };
-        }
-      }
-    }
-
-    await this.redis.zadd(this.queueKey, Date.now(), JSON.stringify(job));
-    await this.redis.hset(this.statusKey(job.id), {
-      tenantId: job.tenantId,
-      status: 'queued',
-      attempts: '0',
-      createdAt: job.createdAt,
-      updatedAt: job.createdAt,
-    });
-    await this.redis.expire(this.statusKey(job.id), 60 * 60 * 24 * 90);
-    return { id: job.id, status: 'queued' };
+    return { id, status: 'queued' };
   }
 
   async getStatus(id: string, tenantId: string): Promise<Record<string, string> | null> {
@@ -203,7 +208,7 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
         this.queueKey,
         this.processingKey,
         String(now),
-        String(now + 60_000),
+        String(now + 300_000),
         '10',
       )) as string[];
 
@@ -227,12 +232,13 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
             updatedAt: new Date().toISOString(),
           });
         } catch (error) {
-          const message = error instanceof Error ? error.message : 'Unknown email delivery failure';
+          const message = error instanceof Error ? error.message : 'Email delivery failed';
           await this.retryOrDeadLetter(job, member, message);
         }
       }
     } catch (error) {
-      this.logger.warn(`Email queue poll failed: ${error instanceof Error ? error.message : 'unknown error'}`);
+      const message = error instanceof Error ? error.message : 'unknown error';
+      this.logger.warn(`Email queue poll failed: ${message}`);
     } finally {
       this.processing = false;
     }
@@ -298,7 +304,9 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
         lastError: reason.slice(0, 1000),
         updatedAt,
       });
-      this.logger.error(`Email job ${job.id} moved to dead-letter queue after ${attempts} attempts.`);
+      this.logger.error(
+        `Email job ${job.id} moved to dead-letter queue after ${attempts} attempts.`,
+      );
       return;
     }
 
