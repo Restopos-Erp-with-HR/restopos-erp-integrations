@@ -9,12 +9,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
-import {
-  createCipheriv,
-  createDecipheriv,
-  randomBytes,
-  randomUUID,
-} from 'node:crypto';
+import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
 import { firstValueFrom } from 'rxjs';
 import { QueueEmailDto } from './dto/email.dto';
 
@@ -48,9 +43,7 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
       maxRetriesPerRequest: 1,
       enableOfflineQueue: false,
     });
-    this.redis.on('error', (error) =>
-      this.logger.warn(`Redis queue connection: ${error.message}`),
-    );
+    this.redis.on('error', (error) => this.logger.warn(`Redis queue connection: ${error.message}`));
   }
 
   async onModuleInit(): Promise<void> {
