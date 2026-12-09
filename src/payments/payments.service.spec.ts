@@ -35,9 +35,7 @@ describe('PaymentsService webhook verification', () => {
       'x_payment_referencepay_123' +
       'x_statusCAPTURED' +
       'x_created1730000000000';
-    const hash = createHmac('sha256', tapSecret)
-      .update(canonical)
-      .digest('hex');
+    const hash = createHmac('sha256', tapSecret).update(canonical).digest('hex');
 
     expect(() => service.verifyTapWebhook(payload, hash)).not.toThrow();
   });
