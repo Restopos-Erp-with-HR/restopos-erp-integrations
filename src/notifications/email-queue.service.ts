@@ -156,6 +156,18 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
     return { id, status: 'queued' };
   }
 
+  async getStats() {
+    if (this.redis.status !== 'ready') {
+      throw new ServiceUnavailableException('Notification queue is unavailable.');
+    }
+    const [queued, processing, deadLetter] = await Promise.all([
+      this.redis.zcard(this.queueKey),
+      this.redis.zcard(this.processingKey),
+      this.redis.zcard(this.deadKey),
+    ]);
+    return { queued, processing, deadLetter };
+  }
+
   async getStatus(id: string, tenantId: string): Promise<Record<string, string> | null> {
     const status = await this.redis.hgetall(this.statusKey(id));
     if (!Object.keys(status).length || status.tenantId !== tenantId) return null;
