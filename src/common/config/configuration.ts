@@ -5,6 +5,10 @@ export interface AppConfig {
   coreApiBaseUrl: string;
   redisUrl: string;
   logLevel: string;
+  internalApiToken: string;
+  emailDeliveryEndpoint: string;
+  emailDeliveryToken: string;
+  emailQueueEncryptionKey: string;
 }
 
 export default (): AppConfig => ({
@@ -14,4 +18,8 @@ export default (): AppConfig => ({
   coreApiBaseUrl: process.env.CORE_API_BASE_URL ?? 'http://localhost:3001/api/v1',
   redisUrl: process.env.REDIS_URL ?? 'redis://localhost:6379',
   logLevel: process.env.LOG_LEVEL ?? 'info',
+  internalApiToken: process.env.INTERNAL_API_TOKEN ?? '',
+  emailDeliveryEndpoint: process.env.EMAIL_DELIVERY_ENDPOINT ?? '',
+  emailDeliveryToken: process.env.EMAIL_DELIVERY_TOKEN ?? '',
+  emailQueueEncryptionKey: process.env.EMAIL_QUEUE_ENCRYPTION_KEY ?? '',
 });

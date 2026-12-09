@@ -16,7 +16,7 @@ A runnable foundation only — no concrete connectors yet:
 - **Health** endpoints (liveness + readiness that checks Redis and core API reachability).
 - OpenAPI at `/api/docs` (non-production). Unit test, Dockerfile, CI.
 
-Concrete connectors, webhooks, queues and reliable sync arrive in **Phase 07**.
+Concrete external connectors remain a Phase 07 delivery item. A durable Redis-backed email queue foundation is now available at the internal notifications API; actual delivery requires a configured HTTP email provider and shared internal token.
 
 ## Prerequisites
 
@@ -46,6 +46,10 @@ Service starts on `http://localhost:3003` with prefix `/api/v1`.
 | `npm run start:dev` | Watch-mode dev server |
 | `npm run build` | Production build |
 | `npm run lint` / `format:check` / `typecheck` / `test` | Quality gates |
+
+## Internal email queue
+
+The service exposes `POST /api/v1/internal/notifications/email` and `GET /api/v1/internal/notifications/email/:id`. Both require the `x-internal-token` header and a configured `INTERNAL_API_TOKEN`. Jobs are queued in Redis with encrypted payloads, atomically claimed into a processing lease, recovered if a worker crashes, retried with exponential backoff, and moved to a dead-letter sorted set after five failed attempts. Delivery is at-least-once: the provider should honor the supplied notification ID/idempotency key to suppress duplicates if a worker crashes after provider acceptance but before acknowledgement. Delivery is delegated to `EMAIL_DELIVERY_ENDPOINT` using `EMAIL_DELIVERY_TOKEN`; the endpoint must accept JSON `{ to, subject, text, html, metadata }`. No email is sent until those values are configured. `EMAIL_QUEUE_ENCRYPTION_KEY` must be a base64-encoded 32-byte key (generate with `openssl rand -base64 32`); email bodies and recipients are encrypted with AES-256-GCM before being written to Redis. Monitor Redis keys `restopos:notifications:email:queue`, `restopos:notifications:email:processing`, `restopos:notifications:email:dead`, and `restopos:notifications:email:status:<id>`. Internal monitoring can read aggregate queue depths from `GET /api/v1/internal/notifications/email/stats` using the shared internal token; alert on a sustained dead-letter count above zero or a growing queue depth. Status reads also require the tenant ID and never return the email body or recipient.
 
 ## Conventions
 
