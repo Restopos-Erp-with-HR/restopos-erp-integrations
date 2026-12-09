@@ -17,6 +17,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Temporary Prettier output diagnostic
+        run: npx prettier src/payments/payments.service.ts
+
       - name: Format check
         run: npm run format:check
       - name: Lint
