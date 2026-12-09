@@ -8,6 +8,7 @@ export interface AppConfig {
   internalApiToken: string;
   emailDeliveryEndpoint: string;
   emailDeliveryToken: string;
+  emailQueueEncryptionKey: string;
 }
 
 export default (): AppConfig => ({
@@ -20,4 +21,5 @@ export default (): AppConfig => ({
   internalApiToken: process.env.INTERNAL_API_TOKEN ?? '',
   emailDeliveryEndpoint: process.env.EMAIL_DELIVERY_ENDPOINT ?? '',
   emailDeliveryToken: process.env.EMAIL_DELIVERY_TOKEN ?? '',
+  emailQueueEncryptionKey: process.env.EMAIL_QUEUE_ENCRYPTION_KEY ?? '',
 });
