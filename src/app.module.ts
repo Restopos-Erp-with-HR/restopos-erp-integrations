@@ -6,6 +6,7 @@ import { HealthModule } from './health/health.module';
 import { ConnectorsModule } from './connectors/connectors.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PaymentsModule } from './payments/payments.module';
+import { MetricsModule } from './metrics/metrics.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { PaymentsModule } from './payments/payments.module';
     ConnectorsModule,
     NotificationsModule,
     PaymentsModule,
+    MetricsModule,
   ],
 })
 export class AppModule implements NestModule {
