@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -13,7 +14,11 @@ import {
   CreateTapChargeDto,
 } from './dto/create-payment.dto';
 import { IntegrationApiKeyGuard } from './integration-api-key.guard';
-import { PaymentsService } from './payments.service';
+import {
+  MoyasarWebhookPayload,
+  PaymentsService,
+  TapWebhookPayload,
+} from './payments.service';
 
 @ApiTags('payments')
 @Controller()
@@ -23,13 +28,14 @@ export class PaymentsController {
   @Post('payments/tap/charges')
   @UseGuards(IntegrationApiKeyGuard)
   @ApiHeader({ name: 'x-integration-api-key', required: true })
+  @ApiHeader({ name: 'idempotency-key', required: true })
   @ApiOperation({ summary: 'Create a Tap hosted checkout charge.' })
   createTapCharge(
     @Body() dto: CreateTapChargeDto,
     @Headers('idempotency-key') idempotencyKey?: string,
   ) {
     if (!idempotencyKey) {
-      throw new Error('Idempotency-Key header is required');
+      throw new BadRequestException('Idempotency-Key header is required');
     }
     return this.payments.createTapCharge(dto, idempotencyKey);
   }
@@ -61,7 +67,7 @@ export class PaymentsController {
   @Post('webhooks/tap')
   @ApiOperation({ summary: 'Verify and accept a Tap payment webhook.' })
   tapWebhook(
-    @Body() payload: Record<string, any>,
+    @Body() payload: TapWebhookPayload,
     @Headers('hashstring') hashstring?: string,
   ) {
     this.payments.verifyTapWebhook(payload, hashstring ?? '');
@@ -77,7 +83,7 @@ export class PaymentsController {
   @Post('webhooks/moyasar')
   @ApiOperation({ summary: 'Verify and accept a Moyasar payment webhook.' })
   moyasarWebhook(
-    @Body() payload: Record<string, any>,
+    @Body() payload: MoyasarWebhookPayload,
     @Headers('x-event-secret') eventSecret?: string,
   ) {
     this.payments.verifyMoyasarWebhook(payload, eventSecret);
