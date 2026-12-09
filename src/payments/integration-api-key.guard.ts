@@ -22,7 +22,7 @@ export class IntegrationApiKeyGuard implements CanActivate {
     }
 
     const request = context.switchToHttp().getRequest<Request>();
-    const supplied = request.header('x-integration-api-key') ?? '';
+    const supplied = request.header('x-internal-token') ?? '';
     const expectedBuffer = Buffer.from(expected);
     const suppliedBuffer = Buffer.from(supplied);
 
