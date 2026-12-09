@@ -49,7 +49,7 @@ Service starts on `http://localhost:3003` with prefix `/api/v1`.
 
 ## Internal email queue
 
-The service exposes `POST /api/v1/internal/notifications/email` and `GET /api/v1/internal/notifications/email/:id`. Both require the `x-internal-token` header and a configured `INTERNAL_API_TOKEN`. Jobs are queued in Redis, retried with exponential backoff, and moved to a dead-letter sorted set after five failed attempts. Delivery is delegated to `EMAIL_DELIVERY_ENDPOINT` using `EMAIL_DELIVERY_TOKEN`; the endpoint must accept JSON `{ to, subject, text, html, metadata }`. No email is sent until those values are configured. Monitor Redis keys `restopos:notifications:email:queue`, `restopos:notifications:email:dead`, and `restopos:notifications:email:status:<id>`.
+The service exposes `POST /api/v1/internal/notifications/email` and `GET /api/v1/internal/notifications/email/:id`. Both require the `x-internal-token` header and a configured `INTERNAL_API_TOKEN`. Jobs are queued in Redis, retried with exponential backoff, and moved to a dead-letter sorted set after five failed attempts. Delivery is delegated to `EMAIL_DELIVERY_ENDPOINT` using `EMAIL_DELIVERY_TOKEN`; the endpoint must accept JSON `{ to, subject, text, html, metadata }`. No email is sent until those values are configured. `EMAIL_QUEUE_ENCRYPTION_KEY` must be a base64-encoded 32-byte key (generate with `openssl rand -base64 32`); email bodies and recipients are encrypted with AES-256-GCM before being written to Redis. Monitor Redis keys `restopos:notifications:email:queue`, `restopos:notifications:email:dead`, and `restopos:notifications:email:status:<id>`. Status reads also require the tenant ID and never return the email body or recipient.
 
 ## Conventions
 
