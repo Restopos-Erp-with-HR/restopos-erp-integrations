@@ -105,7 +105,11 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
         const existingId = await this.redis.get(idempotencyRedisKey);
         if (existingId) {
           const existingStatus = await this.getStatus(existingId, input.tenantId);
-          return { id: existingId, status: existingStatus?.status ?? 'queued', duplicate: true };
+          return {
+            id: existingId,
+            status: existingStatus?.status ?? 'queued',
+            duplicate: true,
+          };
         }
       }
     }
@@ -247,7 +251,9 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
   private async deliver(job: EmailJob): Promise<void> {
     const endpoint = this.config.get<string>('emailDeliveryEndpoint');
     const token = this.config.get<string>('emailDeliveryToken');
-    if (!endpoint || !token) throw new Error('Email delivery endpoint/token is not configured.');
+    if (!endpoint || !token) {
+      throw new Error('Email delivery endpoint/token is not configured.');
+    }
     const payload = this.decryptPayload(job);
     await firstValueFrom(
       this.http.post(
