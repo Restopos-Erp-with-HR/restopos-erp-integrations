@@ -9,7 +9,12 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
-import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
+import {
+  createCipheriv,
+  createDecipheriv,
+  randomBytes,
+  randomUUID,
+} from 'node:crypto';
 import { firstValueFrom } from 'rxjs';
 import { QueueEmailDto } from './dto/email.dto';
 
@@ -42,7 +47,9 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
       maxRetriesPerRequest: 1,
       enableOfflineQueue: false,
     });
-    this.redis.on('error', (error) => this.logger.warn(`Redis queue connection: ${error.message}`));
+    this.redis.on('error', (error) =>
+      this.logger.warn(`Redis queue connection: ${error.message}`),
+    );
   }
 
   async onModuleInit(): Promise<void> {
@@ -197,13 +204,23 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
     const token = this.config.get<string>('emailDeliveryToken');
     if (!endpoint || !token) throw new Error('Email delivery endpoint/token is not configured.');
     const payload = this.decryptPayload(job);
-    await firstValueFrom(this.http.post(endpoint, {
-      ...payload,
-      metadata: { notificationId: job.id, tenantId: job.tenantId, idempotencyKey: job.idempotencyKey },
-    }, {
-      headers: { Authorization: `Bearer ${token}` },
-      timeout: 15000,
-    }));
+    await firstValueFrom(
+      this.http.post(
+        endpoint,
+        {
+          ...payload,
+          metadata: {
+            notificationId: job.id,
+            tenantId: job.tenantId,
+            idempotencyKey: job.idempotencyKey,
+          },
+        },
+        {
+          headers: { Authorization: `Bearer ${token}` },
+          timeout: 15000,
+        },
+      ),
+    );
   }
 
   private async retryOrDeadLetter(job: EmailJob, reason: string): Promise<void> {
@@ -221,7 +238,9 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
         lastError: reason.slice(0, 1000),
         updatedAt,
       });
-      this.logger.error(`Email job ${job.id} moved to dead-letter queue after ${attempts} attempts.`);
+      this.logger.error(
+        `Email job ${job.id} moved to dead-letter queue after ${attempts} attempts.`,
+      );
       return;
     }
 
