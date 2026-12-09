@@ -17,6 +17,17 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Temporary Prettier output diagnostic
+        run: |
+          for file in \
+            src/metrics/metrics.interceptor.ts \
+            src/metrics/metrics.service.spec.ts \
+            src/metrics/metrics.service.ts; do
+            echo "__FORMAT_START__:$file"
+            npx prettier "$file"
+            echo "__FORMAT_END__:$file"
+          done
+
       - name: Format check
         run: npm run format:check
       - name: Lint
