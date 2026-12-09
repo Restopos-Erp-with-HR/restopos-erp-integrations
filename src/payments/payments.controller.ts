@@ -33,7 +33,7 @@ export class PaymentsController {
 
   @Post('payments/tap/charges')
   @UseGuards(IntegrationApiKeyGuard)
-  @ApiHeader({ name: 'x-integration-api-key', required: true })
+  @ApiHeader({ name: 'x-internal-token', required: true })
   @ApiHeader({ name: 'idempotency-key', required: true })
   @ApiOperation({ summary: 'Create a Tap hosted checkout charge.' })
   createTapCharge(
@@ -48,7 +48,7 @@ export class PaymentsController {
 
   @Get('payments/tap/charges/:id')
   @UseGuards(IntegrationApiKeyGuard)
-  @ApiHeader({ name: 'x-integration-api-key', required: true })
+  @ApiHeader({ name: 'x-internal-token', required: true })
   @ApiOperation({ summary: 'Retrieve a Tap charge from the provider.' })
   getTapCharge(@Param('id') id: string) {
     return this.payments.getTapCharge(id);
@@ -56,7 +56,7 @@ export class PaymentsController {
 
   @Post('payments/moyasar/intents')
   @UseGuards(IntegrationApiKeyGuard)
-  @ApiHeader({ name: 'x-integration-api-key', required: true })
+  @ApiHeader({ name: 'x-internal-token', required: true })
   @ApiOperation({ summary: 'Create a Moyasar Payment Intent for client-side fulfillment.' })
   createMoyasarIntent(@Body() dto: CreateMoyasarIntentDto) {
     return this.payments.createMoyasarIntent(dto);
@@ -64,7 +64,7 @@ export class PaymentsController {
 
   @Get('payments/moyasar/payments/:id')
   @UseGuards(IntegrationApiKeyGuard)
-  @ApiHeader({ name: 'x-integration-api-key', required: true })
+  @ApiHeader({ name: 'x-internal-token', required: true })
   @ApiOperation({ summary: 'Retrieve a Moyasar payment from the provider.' })
   getMoyasarPayment(@Param('id') id: string) {
     return this.payments.getMoyasarPayment(id);
