@@ -43,7 +43,9 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
       maxRetriesPerRequest: 1,
       enableOfflineQueue: false,
     });
-    this.redis.on('error', (error) => this.logger.warn(`Redis queue connection: ${error.message}`));
+    this.redis.on('error', (error) =>
+      this.logger.warn(`Redis queue connection: ${error.message}`),
+    );
   }
 
   async onModuleInit(): Promise<void> {
@@ -198,7 +200,10 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
         } catch (error) {
           await this.redis.zrem(this.processingKey, member);
           await this.redis.zadd(this.deadKey, Date.now(), member);
-          this.logger.error('Malformed email queue item moved to dead-letter queue.', error);
+          this.logger.error(
+            'Malformed email queue item moved to dead-letter queue.',
+            error,
+          );
           continue;
         }
 
@@ -211,7 +216,8 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
             updatedAt: new Date().toISOString(),
           });
         } catch (error) {
-          const message = error instanceof Error ? error.message : 'Unknown email delivery failure';
+          const message =
+            error instanceof Error ? error.message : 'Unknown email delivery failure';
           await this.retryOrDeadLetter(job, member, message);
         }
       }
@@ -271,11 +277,15 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
     const attempts = job.attempts + 1;
     const updatedAt = new Date().toISOString();
     if (attempts >= 5) {
-      await this.redis.zadd(this.deadKey, Date.now(), JSON.stringify({
-        ...job,
-        attempts,
-        lastError: reason,
-      }));
+      await this.redis.zadd(
+        this.deadKey,
+        Date.now(),
+        JSON.stringify({
+          ...job,
+          attempts,
+          lastError: reason,
+        }),
+      );
       await this.redis.hset(this.statusKey(job.id), {
         status: 'dead_letter',
         attempts: String(attempts),
