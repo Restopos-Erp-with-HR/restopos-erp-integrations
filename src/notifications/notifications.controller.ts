@@ -31,6 +31,12 @@ export class NotificationsController {
     return this.queue.enqueue(dto);
   }
 
+  @Get('stats')
+  @ApiOperation({ summary: 'Read aggregate email queue depth for internal monitoring.' })
+  stats() {
+    return this.queue.getStats();
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Read delivery status for an internal notification ID.' })
   async status(@Param('id') id: string, @Query() query: EmailStatusQueryDto) {
