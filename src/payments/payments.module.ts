@@ -8,10 +8,7 @@ import { PaymentsService } from './payments.service';
 import { WebhookEventQueueService } from './webhook-event-queue.service';
 
 @Module({
-  imports: [
-    HttpModule.register({ timeout: 15000, maxRedirects: 0 }),
-    ConnectorsModule,
-  ],
+  imports: [HttpModule.register({ timeout: 15000, maxRedirects: 0 }), ConnectorsModule],
   controllers: [PaymentsController],
   providers: [
     PaymentsService,
