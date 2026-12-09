@@ -1,10 +1,10 @@
 import { HttpModule } from '@nestjs/axios';
-import { ConnectorsModule } from '../connectors/connectors.module';
 import { Module } from '@nestjs/common';
+import { ConnectorsModule } from '../connectors/connectors.module';
 import { IntegrationApiKeyGuard } from './integration-api-key.guard';
+import { PaymentConnectorRegistration } from './payment-connector-registration.service';
 import { PaymentsController } from './payments.controller';
 import { PaymentsService } from './payments.service';
-import { PaymentConnectorRegistration } from './payment-connector-registration.service';
 import { WebhookEventQueueService } from './webhook-event-queue.service';
 
 @Module({
@@ -13,6 +13,11 @@ import { WebhookEventQueueService } from './webhook-event-queue.service';
     ConnectorsModule,
   ],
   controllers: [PaymentsController],
-  providers: [PaymentsService, IntegrationApiKeyGuard, WebhookEventQueueService, PaymentConnectorRegistration],
+  providers: [
+    PaymentsService,
+    IntegrationApiKeyGuard,
+    WebhookEventQueueService,
+    PaymentConnectorRegistration,
+  ],
 })
 export class PaymentsModule {}
