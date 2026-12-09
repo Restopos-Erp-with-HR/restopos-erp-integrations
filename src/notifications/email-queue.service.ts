@@ -1,5 +1,5 @@
 import { HttpService } from '@nestjs/axios';
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
 import { randomUUID } from 'node:crypto';
@@ -46,13 +46,16 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
 
   async enqueue(input: QueueEmailDto): Promise<{ id: string; status: string; duplicate?: boolean }> {
     if (!input.text?.trim() && !input.html?.trim()) {
-      throw new Error('An email must include text or HTML content.');
+      throw new BadRequestException('An email must include text or HTML content.');
     }
 
     if (input.idempotencyKey) {
       const key = `restopos:notifications:email:idempotency:${input.idempotencyKey}`;
       const existingId = await this.redis.get(key);
-      if (existingId) return { id: existingId, status: 'queued', duplicate: true };
+      if (existingId) {
+        const existingStatus = await this.getStatus(existingId);
+        return { id: existingId, status: existingStatus?.status ?? 'queued', duplicate: true };
+      }
     }
 
     const job: EmailJob = {
@@ -66,7 +69,10 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
       const claimed = await this.redis.set(key, job.id, 'EX', 604800, 'NX');
       if (claimed !== 'OK') {
         const existingId = await this.redis.get(key);
-        if (existingId) return { id: existingId, status: 'queued', duplicate: true };
+        if (existingId) {
+          const existingStatus = await this.getStatus(existingId);
+          return { id: existingId, status: existingStatus?.status ?? 'queued', duplicate: true };
+        }
       }
     }
 
@@ -77,6 +83,7 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
       createdAt: job.createdAt,
       updatedAt: job.createdAt,
     });
+    await this.redis.expire(this.statusKey(job.id), 60 * 60 * 24 * 90);
     return { id: job.id, status: 'queued' };
   }
 
