@@ -5,6 +5,7 @@ import { CorrelationIdMiddleware } from './common/middleware/correlation-id.midd
 import { HealthModule } from './health/health.module';
 import { ConnectorsModule } from './connectors/connectors.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { PaymentsModule } from './payments/payments.module';
 
 @Module({
   imports: [
@@ -12,6 +13,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     HealthModule,
     ConnectorsModule,
     NotificationsModule,
+    PaymentsModule,
   ],
 })
 export class AppModule implements NestModule {
