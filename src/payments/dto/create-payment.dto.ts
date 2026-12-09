@@ -5,6 +5,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUrl,
   Length,
   Matches,
   MaxLength,
@@ -50,11 +51,11 @@ export class CreateTapChargeDto {
   @MaxLength(120)
   orderId!: string;
 
-  @IsString()
+  @IsUrl({ require_tld: true })
   @MaxLength(500)
   redirectUrl!: string;
 
-  @IsString()
+  @IsUrl({ require_tld: true })
   @MaxLength(500)
   webhookUrl!: string;
 
@@ -78,7 +79,7 @@ export class CreateMoyasarIntentDto {
   description!: string;
 
   @IsOptional()
-  @IsString()
+  @IsUrl({ require_tld: true })
   @MaxLength(500)
   callbackUrl?: string;
 }
