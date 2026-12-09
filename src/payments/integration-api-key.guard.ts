@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { timingSafeEqual } from 'node:crypto';
-import { Request } from 'express';
+import type { Request } from 'express';
 
 @Injectable()
 export class IntegrationApiKeyGuard implements CanActivate {
