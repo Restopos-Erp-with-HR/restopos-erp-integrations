@@ -16,9 +16,9 @@ import {
   CreateTapChargeDto,
 } from './dto/create-payment.dto';
 import { IntegrationApiKeyGuard } from './integration-api-key.guard';
-import {
+import { PaymentsService } from './payments.service';
+import type {
   MoyasarWebhookPayload,
-  PaymentsService,
   TapWebhookPayload,
 } from './payments.service';
 import { WebhookEventQueueService } from './webhook-event-queue.service';
@@ -40,7 +40,7 @@ export class PaymentsController {
     @Body() dto: CreateTapChargeDto,
     @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    if (!idempotencyKey) {
+    if (!idempotencyKey || idempotencyKey.length > 128) {
       throw new BadRequestException('Idempotency-Key header is required');
     }
     return this.payments.createTapCharge(dto, idempotencyKey);
