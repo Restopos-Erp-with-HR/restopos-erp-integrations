@@ -4,12 +4,14 @@ import configuration from './common/config/configuration';
 import { CorrelationIdMiddleware } from './common/middleware/correlation-id.middleware';
 import { HealthModule } from './health/health.module';
 import { ConnectorsModule } from './connectors/connectors.module';
+import { PaymentsModule } from './payments/payments.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, load: [configuration] }),
     HealthModule,
     ConnectorsModule,
+    PaymentsModule,
   ],
 })
 export class AppModule implements NestModule {
