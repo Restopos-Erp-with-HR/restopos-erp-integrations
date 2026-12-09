@@ -63,7 +63,9 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
     await this.redis.quit().catch(() => undefined);
   }
 
-  async enqueue(input: QueueEmailDto): Promise<{ id: string; status: string; duplicate?: boolean }> {
+  async enqueue(
+    input: QueueEmailDto,
+  ): Promise<{ id: string; status: string; duplicate?: boolean }> {
     if (!input.text?.trim() && !input.html?.trim()) {
       throw new BadRequestException('An email must include text or HTML content.');
     }
@@ -175,7 +177,8 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
       const now = Date.now();
       await this.requeueExpired(now);
       const due = (await this.redis.eval(
-        "local items = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', ARGV[1], 'LIMIT', 0, ARGV[3]); " +
+        "local items = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', ARGV[1], " +
+          "'LIMIT', 0, ARGV[3]); " +
           "local claimed = {}; " +
           "for _, item in ipairs(items) do " +
           "if redis.call('ZREM', KEYS[1], item) == 1 then " +
@@ -226,7 +229,8 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
     await this.redis.eval(
       "local items = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', ARGV[1]); " +
         "for _, item in ipairs(items) do " +
-        "if redis.call('ZREM', KEYS[1], item) == 1 then redis.call('ZADD', KEYS[2], ARGV[1], item); end; " +
+        "if redis.call('ZREM', KEYS[1], item) == 1 then " +
+          "redis.call('ZADD', KEYS[2], ARGV[1], item); end; " +
         "end; return #items;",
       2,
       this.processingKey,
@@ -259,7 +263,11 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
-  private async retryOrDeadLetter(job: EmailJob, originalMember: string, reason: string): Promise<void> {
+  private async retryOrDeadLetter(
+    job: EmailJob,
+    originalMember: string,
+    reason: string,
+  ): Promise<void> {
     await this.redis.zrem(this.processingKey, originalMember);
     const attempts = job.attempts + 1;
     const updatedAt = new Date().toISOString();
