@@ -9,6 +9,9 @@ export interface AppConfig {
   emailDeliveryEndpoint: string;
   emailDeliveryToken: string;
   emailQueueEncryptionKey: string;
+  tapSecretKey: string;
+  moyasarSecretKey: string;
+  moyasarWebhookSecret: string;
 }
 
 export default (): AppConfig => ({
@@ -22,4 +25,7 @@ export default (): AppConfig => ({
   emailDeliveryEndpoint: process.env.EMAIL_DELIVERY_ENDPOINT ?? '',
   emailDeliveryToken: process.env.EMAIL_DELIVERY_TOKEN ?? '',
   emailQueueEncryptionKey: process.env.EMAIL_QUEUE_ENCRYPTION_KEY ?? '',
+  tapSecretKey: process.env.TAP_SECRET_KEY ?? '',
+  moyasarSecretKey: process.env.MOYASAR_SECRET_KEY ?? '',
+  moyasarWebhookSecret: process.env.MOYASAR_WEBHOOK_SECRET ?? '',
 });
