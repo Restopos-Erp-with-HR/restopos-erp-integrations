@@ -11,7 +11,7 @@ export interface TapWebhookPayload extends Record<string, unknown> {
   currency?: string;
   status?: string;
   created?: string | number;
-  reference?: { gateway?: string; payment?: string };
+  reference?: { gateway?: string; payment?: string; order?: string };
   transaction?: { created?: string | number };
 }
 
