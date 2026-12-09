@@ -35,3 +35,6 @@ jobs:
             echo "A real .env file is committed — remove it."; exit 1
           fi
           echo "No committed .env files."
+
+      - name: Build production container
+        run: docker build -t restopos-erp-integrations:ci .
