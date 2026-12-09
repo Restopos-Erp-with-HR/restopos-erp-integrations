@@ -87,9 +87,7 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
       maxRetriesPerRequest: 1,
       enableOfflineQueue: false,
     });
-    this.redis.on('error', (error) =>
-      this.logger.warn(`Redis queue connection: ${error.message}`),
-    );
+    this.redis.on('error', (error) => this.logger.warn(error.message));
   }
 
   async onModuleInit(): Promise<void> {
@@ -138,11 +136,8 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
     const [id, created] = result;
     if (Number(created) === 0) {
       const existingStatus = await this.getStatus(id, input.tenantId);
-      return {
-        id,
-        status: existingStatus?.status ?? 'queued',
-        duplicate: true,
-      };
+      const status = existingStatus?.status ?? 'queued';
+      return { id, status, duplicate: true };
     }
     return { id, status: 'queued' };
   }
@@ -304,9 +299,7 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
         lastError: reason.slice(0, 1000),
         updatedAt,
       });
-      this.logger.error(
-        `Email job ${job.id} moved to dead-letter queue after ${attempts} attempts.`,
-      );
+      this.logger.error(`Email job ${job.id} dead-lettered after ${attempts} attempts.`);
       return;
     }
 
