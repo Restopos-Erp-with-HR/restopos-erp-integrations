@@ -65,6 +65,12 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
     if (this.redis.status !== 'ready') {
       throw new ServiceUnavailableException('Notification queue is unavailable.');
     }
+    if (
+      !this.config.get<string>('emailDeliveryEndpoint') ||
+      !this.config.get<string>('emailDeliveryToken')
+    ) {
+      throw new ServiceUnavailableException('Email delivery provider is not configured.');
+    }
 
     const idempotencyRedisKey = input.idempotencyKey
       ? `restopos:notifications:email:idempotency:${input.tenantId}:${input.idempotencyKey}`
