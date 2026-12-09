@@ -1,4 +1,4 @@
-import { IsEmail, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsEmail, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 
 export class QueueEmailDto {
   @IsEmail()
@@ -6,6 +6,7 @@ export class QueueEmailDto {
   to!: string;
 
   @IsString()
+  @MinLength(1)
   @MaxLength(200)
   subject!: string;
 
