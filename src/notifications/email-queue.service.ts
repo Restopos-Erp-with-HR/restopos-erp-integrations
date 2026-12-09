@@ -116,6 +116,20 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
       throw new ServiceUnavailableException('Email delivery provider is not configured.');
     }
 
+    const job: EmailJob = {
+      id: randomUUID(),
+      tenantId: input.tenantId,
+      idempotencyKey: input.idempotencyKey,
+      attempts: 0,
+      createdAt: new Date().toISOString(),
+      encryptedPayload: this.encryptPayload({
+        to: input.to,
+        subject: input.subject,
+        text: input.text,
+        html: input.html,
+      }),
+    };
+
     const idempotencyRedisKey = input.idempotencyKey
       ? `restopos:notifications:email:idempotency:${input.tenantId}:${input.idempotencyKey}`
       : this.statusKey(job.id);
