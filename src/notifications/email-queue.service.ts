@@ -1,16 +1,28 @@
 import { HttpService } from '@nestjs/axios';
-import { BadRequestException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
-import { randomUUID } from 'node:crypto';
+import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
 import { firstValueFrom } from 'rxjs';
 import { QueueEmailDto } from './dto/email.dto';
 
-type EmailJob = QueueEmailDto & {
+type EncryptedPayload = { iv: string; tag: string; ciphertext: string };
+type EmailJob = {
   id: string;
+  tenantId: string;
+  idempotencyKey?: string;
   attempts: number;
   createdAt: string;
+  encryptedPayload: EncryptedPayload;
 };
+type EmailPayload = Pick<QueueEmailDto, 'to' | 'subject' | 'text' | 'html'>;
 
 @Injectable()
 export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
@@ -18,7 +30,6 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
   private readonly redis: Redis;
   private readonly queueKey = 'restopos:notifications:email:queue';
   private readonly deadKey = 'restopos:notifications:email:dead';
-  private readonly workerId = `email-worker-${process.pid}-${randomUUID().slice(0, 8)}`;
   private timer?: NodeJS.Timeout;
   private processing = false;
 
@@ -48,29 +59,41 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
     if (!input.text?.trim() && !input.html?.trim()) {
       throw new BadRequestException('An email must include text or HTML content.');
     }
+    if (this.redis.status !== 'ready') {
+      throw new ServiceUnavailableException('Notification queue is unavailable.');
+    }
 
-    if (input.idempotencyKey) {
-      const key = `restopos:notifications:email:idempotency:${input.idempotencyKey}`;
-      const existingId = await this.redis.get(key);
+    const idempotencyRedisKey = input.idempotencyKey
+      ? `restopos:notifications:email:idempotency:${input.tenantId}:${input.idempotencyKey}`
+      : undefined;
+    if (idempotencyRedisKey) {
+      const existingId = await this.redis.get(idempotencyRedisKey);
       if (existingId) {
-        const existingStatus = await this.getStatus(existingId);
+        const existingStatus = await this.getStatus(existingId, input.tenantId);
         return { id: existingId, status: existingStatus?.status ?? 'queued', duplicate: true };
       }
     }
 
     const job: EmailJob = {
-      ...input,
       id: randomUUID(),
+      tenantId: input.tenantId,
+      idempotencyKey: input.idempotencyKey,
       attempts: 0,
       createdAt: new Date().toISOString(),
+      encryptedPayload: this.encryptPayload({
+        to: input.to,
+        subject: input.subject,
+        text: input.text,
+        html: input.html,
+      }),
     };
-    if (input.idempotencyKey) {
-      const key = `restopos:notifications:email:idempotency:${input.idempotencyKey}`;
-      const claimed = await this.redis.set(key, job.id, 'EX', 604800, 'NX');
+
+    if (idempotencyRedisKey) {
+      const claimed = await this.redis.set(idempotencyRedisKey, job.id, 'EX', 604800, 'NX');
       if (claimed !== 'OK') {
-        const existingId = await this.redis.get(key);
+        const existingId = await this.redis.get(idempotencyRedisKey);
         if (existingId) {
-          const existingStatus = await this.getStatus(existingId);
+          const existingStatus = await this.getStatus(existingId, input.tenantId);
           return { id: existingId, status: existingStatus?.status ?? 'queued', duplicate: true };
         }
       }
@@ -78,6 +101,7 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
 
     await this.redis.zadd(this.queueKey, Date.now(), JSON.stringify(job));
     await this.redis.hset(this.statusKey(job.id), {
+      tenantId: job.tenantId,
       status: 'queued',
       attempts: '0',
       createdAt: job.createdAt,
@@ -87,9 +111,49 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
     return { id: job.id, status: 'queued' };
   }
 
-  async getStatus(id: string): Promise<Record<string, string> | null> {
+  async getStatus(id: string, tenantId: string): Promise<Record<string, string> | null> {
     const status = await this.redis.hgetall(this.statusKey(id));
-    return Object.keys(status).length ? status : null;
+    if (!Object.keys(status).length || status.tenantId !== tenantId) return null;
+    return status;
+  }
+
+  private encryptionKey(): Buffer {
+    const encoded = this.config.get<string>('emailQueueEncryptionKey') ?? '';
+    const key = Buffer.from(encoded, 'base64');
+    if (key.length !== 32) {
+      throw new ServiceUnavailableException(
+        'EMAIL_QUEUE_ENCRYPTION_KEY must be a base64-encoded 32-byte key.',
+      );
+    }
+    return key;
+  }
+
+  private encryptPayload(payload: EmailPayload): EncryptedPayload {
+    const iv = randomBytes(12);
+    const cipher = createCipheriv('aes-256-gcm', this.encryptionKey(), iv);
+    const ciphertext = Buffer.concat([
+      cipher.update(JSON.stringify(payload), 'utf8'),
+      cipher.final(),
+    ]);
+    return {
+      iv: iv.toString('base64'),
+      tag: cipher.getAuthTag().toString('base64'),
+      ciphertext: ciphertext.toString('base64'),
+    };
+  }
+
+  private decryptPayload(job: EmailJob): EmailPayload {
+    const decipher = createDecipheriv(
+      'aes-256-gcm',
+      this.encryptionKey(),
+      Buffer.from(job.encryptedPayload.iv, 'base64'),
+    );
+    decipher.setAuthTag(Buffer.from(job.encryptedPayload.tag, 'base64'));
+    const plaintext = Buffer.concat([
+      decipher.update(Buffer.from(job.encryptedPayload.ciphertext, 'base64')),
+      decipher.final(),
+    ]).toString('utf8');
+    return JSON.parse(plaintext) as EmailPayload;
   }
 
   private statusKey(id: string): string {
@@ -104,9 +168,8 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
       for (const member of due) {
         const claimed = await this.redis.zrem(this.queueKey, member);
         if (!claimed) continue;
-        let job: EmailJob;
         try {
-          job = JSON.parse(member) as EmailJob;
+          const job = JSON.parse(member) as EmailJob;
           await this.deliver(job);
           await this.redis.hset(this.statusKey(job.id), {
             status: 'sent',
@@ -116,8 +179,7 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
         } catch (error) {
           const message = error instanceof Error ? error.message : 'Unknown email delivery failure';
           try {
-            job = JSON.parse(member) as EmailJob;
-            await this.retryOrDeadLetter(job, message);
+            await this.retryOrDeadLetter(JSON.parse(member) as EmailJob, message);
           } catch (parseError) {
             this.logger.error('Discarded malformed email queue item', parseError);
           }
@@ -134,12 +196,10 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
     const endpoint = this.config.get<string>('emailDeliveryEndpoint');
     const token = this.config.get<string>('emailDeliveryToken');
     if (!endpoint || !token) throw new Error('Email delivery endpoint/token is not configured.');
+    const payload = this.decryptPayload(job);
     await firstValueFrom(this.http.post(endpoint, {
-      to: job.to,
-      subject: job.subject,
-      text: job.text,
-      html: job.html,
-      metadata: { notificationId: job.id, idempotencyKey: job.idempotencyKey },
+      ...payload,
+      metadata: { notificationId: job.id, tenantId: job.tenantId, idempotencyKey: job.idempotencyKey },
     }, {
       headers: { Authorization: `Bearer ${token}` },
       timeout: 15000,
@@ -150,7 +210,11 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
     const attempts = job.attempts + 1;
     const updatedAt = new Date().toISOString();
     if (attempts >= 5) {
-      await this.redis.zadd(this.deadKey, Date.now(), JSON.stringify({ ...job, attempts, lastError: reason }));
+      await this.redis.zadd(this.deadKey, Date.now(), JSON.stringify({
+        ...job,
+        attempts,
+        lastError: reason,
+      }));
       await this.redis.hset(this.statusKey(job.id), {
         status: 'dead_letter',
         attempts: String(attempts),
