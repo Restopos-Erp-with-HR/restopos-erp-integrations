@@ -11,16 +11,10 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
-import {
-  CreateMoyasarIntentDto,
-  CreateTapChargeDto,
-} from './dto/create-payment.dto';
+import { CreateMoyasarIntentDto, CreateTapChargeDto } from './dto/create-payment.dto';
 import { IntegrationApiKeyGuard } from './integration-api-key.guard';
 import { PaymentsService } from './payments.service';
-import type {
-  MoyasarWebhookPayload,
-  TapWebhookPayload,
-} from './payments.service';
+import type { MoyasarWebhookPayload, TapWebhookPayload } from './payments.service';
 import { WebhookEventQueueService } from './webhook-event-queue.service';
 
 @ApiTags('payments')
@@ -73,10 +67,7 @@ export class PaymentsController {
   @Post('webhooks/tap')
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({ summary: 'Verify and accept a Tap payment webhook.' })
-  tapWebhook(
-    @Body() payload: TapWebhookPayload,
-    @Headers('hashstring') hashstring?: string,
-  ) {
+  tapWebhook(@Body() payload: TapWebhookPayload, @Headers('hashstring') hashstring?: string) {
     this.payments.verifyTapWebhook(payload, hashstring ?? '');
     return this.events.enqueue({
       provider: 'tap',
@@ -86,9 +77,7 @@ export class PaymentsController {
       ...(typeof payload.amount === 'number' ? { amount: payload.amount } : {}),
       ...(payload.currency ? { currency: payload.currency } : {}),
       ...(payload.reference?.order ? { orderId: payload.reference.order } : {}),
-      ...(payload.transaction?.created
-        ? { occurredAt: String(payload.transaction.created) }
-        : {}),
+      ...(payload.transaction?.created ? { occurredAt: String(payload.transaction.created) } : {}),
     });
   }
 
@@ -108,9 +97,7 @@ export class PaymentsController {
       eventId: String(payload.id ?? ''),
       paymentId: payload.data.id,
       status: String(payload.data.status ?? ''),
-      ...(typeof payload.data.amount === 'number'
-        ? { amount: payload.data.amount }
-        : {}),
+      ...(typeof payload.data.amount === 'number' ? { amount: payload.data.amount } : {}),
       ...(payload.data.currency ? { currency: payload.data.currency } : {}),
       ...(payload.data.invoice_id ? { orderId: payload.data.invoice_id } : {}),
       ...(payload.created_at ? { occurredAt: payload.created_at } : {}),
