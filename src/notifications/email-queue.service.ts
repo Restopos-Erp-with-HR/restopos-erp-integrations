@@ -35,6 +35,7 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
   private readonly redis: Redis;
   private readonly queueKey = 'restopos:notifications:email:queue';
   private readonly deadKey = 'restopos:notifications:email:dead';
+  private readonly processingKey = 'restopos:notifications:email:processing';
   private timer?: NodeJS.Timeout;
   private processing = false;
 
@@ -171,13 +172,37 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
     if (this.processing || this.redis.status !== 'ready') return;
     this.processing = true;
     try {
-      const due = await this.redis.zrangebyscore(this.queueKey, '-inf', Date.now(), 'LIMIT', 0, 10);
+      const now = Date.now();
+      await this.requeueExpired(now);
+      const due = (await this.redis.eval(
+        "local items = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', ARGV[1], 'LIMIT', 0, ARGV[3]); " +
+          "local claimed = {}; " +
+          "for _, item in ipairs(items) do " +
+          "if redis.call('ZREM', KEYS[1], item) == 1 then " +
+          "redis.call('ZADD', KEYS[2], ARGV[2], item); table.insert(claimed, item); " +
+          "end; end; return claimed;",
+        2,
+        this.queueKey,
+        this.processingKey,
+        String(now),
+        String(now + 60_000),
+        '10',
+      )) as string[];
+
       for (const member of due) {
-        const claimed = await this.redis.zrem(this.queueKey, member);
-        if (!claimed) continue;
+        let job: EmailJob;
         try {
-          const job = JSON.parse(member) as EmailJob;
+          job = JSON.parse(member) as EmailJob;
+        } catch (error) {
+          await this.redis.zrem(this.processingKey, member);
+          await this.redis.zadd(this.deadKey, Date.now(), member);
+          this.logger.error('Malformed email queue item moved to dead-letter queue.', error);
+          continue;
+        }
+
+        try {
           await this.deliver(job);
+          await this.redis.zrem(this.processingKey, member);
           await this.redis.hset(this.statusKey(job.id), {
             status: 'sent',
             attempts: String(job.attempts + 1),
@@ -185,18 +210,29 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
           });
         } catch (error) {
           const message = error instanceof Error ? error.message : 'Unknown email delivery failure';
-          try {
-            await this.retryOrDeadLetter(JSON.parse(member) as EmailJob, message);
-          } catch (parseError) {
-            this.logger.error('Discarded malformed email queue item', parseError);
-          }
+          await this.retryOrDeadLetter(job, member, message);
         }
       }
     } catch (error) {
-      this.logger.warn(`Email queue poll failed: ${error instanceof Error ? error.message : 'unknown error'}`);
+      this.logger.warn(
+        `Email queue poll failed: ${error instanceof Error ? error.message : 'unknown error'}`,
+      );
     } finally {
       this.processing = false;
     }
+  }
+
+  private async requeueExpired(now: number): Promise<void> {
+    await this.redis.eval(
+      "local items = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', ARGV[1]); " +
+        "for _, item in ipairs(items) do " +
+        "if redis.call('ZREM', KEYS[1], item) == 1 then redis.call('ZADD', KEYS[2], ARGV[1], item); end; " +
+        "end; return #items;",
+      2,
+      this.processingKey,
+      this.queueKey,
+      String(now),
+    );
   }
 
   private async deliver(job: EmailJob): Promise<void> {
@@ -223,7 +259,8 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
-  private async retryOrDeadLetter(job: EmailJob, reason: string): Promise<void> {
+  private async retryOrDeadLetter(job: EmailJob, originalMember: string, reason: string): Promise<void> {
+    await this.redis.zrem(this.processingKey, originalMember);
     const attempts = job.attempts + 1;
     const updatedAt = new Date().toISOString();
     if (attempts >= 5) {
