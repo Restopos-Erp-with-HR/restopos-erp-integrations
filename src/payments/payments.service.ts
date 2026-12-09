@@ -1,9 +1,16 @@
-import { BadGatewayException, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  BadGatewayException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { HttpService } from '@nestjs/axios';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { firstValueFrom } from 'rxjs';
-import { CreateMoyasarIntentDto, CreateTapChargeDto } from './dto/create-payment.dto';
+import {
+  CreateMoyasarIntentDto,
+  CreateTapChargeDto,
+} from './dto/create-payment.dto';
 
 export interface TapWebhookPayload extends Record<string, unknown> {
   id?: string;
@@ -92,13 +99,17 @@ export class PaymentsService {
 
     try {
       const response = await firstValueFrom(
-        this.http.post<TapCharge>('https://api.tap.company/v2/charges/', body, {
-          headers: {
-            Authorization: `***
-            accept: 'application/json',
-            'content-type': 'application/json',
+        this.http.post<TapCharge>(
+          'https://api.tap.company/v2/charges/',
+          body,
+          {
+            headers: {
+              Authorization: 'Bearer ' + secret,
+              accept: 'application/json',
+              'content-type': 'application/json',
+            },
           },
-        }),
+        ),
       );
       return {
         provider: 'tap',
@@ -107,7 +118,8 @@ export class PaymentsService {
         amount: response.data.amount,
         currency: response.data.currency,
         orderId: response.data.reference?.order ?? dto.orderId,
-        redirectUrl: response.data.transaction?.url ?? response.data.redirect?.url ?? null,
+        redirectUrl:
+          response.data.transaction?.url ?? response.data.redirect?.url ?? null,
       };
     } catch (error) {
       throw this.gatewayError('Tap', error);
@@ -118,9 +130,10 @@ export class PaymentsService {
     const secret = this.requiredConfig('tapSecretKey');
     try {
       const response = await firstValueFrom(
-        this.http.get<TapCharge>(`https://api.tap.company/v2/charges/${encodeURIComponent(id)}`, {
-          headers: { Authorization: `*** },
-        }),
+        this.http.get<TapCharge>(
+          `https://api.tap.company/v2/charges/${encodeURIComponent(id)}`,
+          { headers: { Authorization: `Bearer ${secret}` } },
+        ),
       );
       return response.data;
     } catch (error) {
@@ -130,7 +143,7 @@ export class PaymentsService {
 
   async createMoyasarIntent(dto: CreateMoyasarIntentDto) {
     const secret = this.requiredConfig('moyasarSecretKey');
-    const authorization = Buffer.from(`${secret}:`).toString('base64');
+    const authorization = Buffer.from(secret + ':').toString('base64');
     try {
       const response = await firstValueFrom(
         this.http.post<MoyasarIntent>(
@@ -143,7 +156,7 @@ export class PaymentsService {
           },
           {
             headers: {
-              Authorization: `Basic ${authorization}`,
+              Authorization: 'Basic ' + authorization,
               accept: 'application/json',
               'content-type': 'application/json',
             },
@@ -190,7 +203,14 @@ export class PaymentsService {
     const status = String(payload.status ?? '');
     const created = String(transaction.created ?? payload.created ?? '');
 
-    if (!id || !currency || !Number.isFinite(amount) || !status || !created || !receivedHash) {
+    if (
+      !id ||
+      !currency ||
+      !Number.isFinite(amount) ||
+      !status ||
+      !created ||
+      !receivedHash
+    ) {
       throw new UnauthorizedException('Incomplete Tap webhook signature fields');
     }
 
@@ -209,7 +229,10 @@ export class PaymentsService {
     this.assertSignature(expected, receivedHash);
   }
 
-  verifyMoyasarWebhook(payload: MoyasarWebhookPayload, receivedSecret?: string): void {
+  verifyMoyasarWebhook(
+    payload: MoyasarWebhookPayload,
+    receivedSecret?: string,
+  ): void {
     const expected = this.requiredConfig('moyasarWebhookSecret');
     const payloadSecret = String(payload.secret_token ?? '');
     const headerSecret = receivedSecret ?? '';
