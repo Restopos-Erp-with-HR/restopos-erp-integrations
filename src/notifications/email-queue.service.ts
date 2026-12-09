@@ -24,6 +24,28 @@ type EmailJob = {
 };
 type EmailPayload = Pick<QueueEmailDto, 'to' | 'subject' | 'text' | 'html'>;
 
+const CLAIM_DUE_SCRIPT = `
+local items = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', ARGV[1], 'LIMIT', 0, ARGV[3])
+local claimed = {}
+for _, item in ipairs(items) do
+  if redis.call('ZREM', KEYS[1], item) == 1 then
+    redis.call('ZADD', KEYS[2], ARGV[2], item)
+    table.insert(claimed, item)
+  end
+end
+return claimed
+`;
+
+const REQUEUE_EXPIRED_SCRIPT = `
+local items = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', ARGV[1])
+for _, item in ipairs(items) do
+  if redis.call('ZREM', KEYS[1], item) == 1 then
+    redis.call('ZADD', KEYS[2], ARGV[1], item)
+  end
+end
+return #items
+`;
+
 @Injectable()
 export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(EmailQueueService.name);
@@ -43,9 +65,7 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
       maxRetriesPerRequest: 1,
       enableOfflineQueue: false,
     });
-    this.redis.on('error', (error) =>
-      this.logger.warn(`Redis queue connection: ${error.message}`),
-    );
+    this.redis.on('error', (error) => this.logger.warn(`Redis queue connection: ${error.message}`));
   }
 
   async onModuleInit(): Promise<void> {
@@ -105,11 +125,7 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
         const existingId = await this.redis.get(idempotencyRedisKey);
         if (existingId) {
           const existingStatus = await this.getStatus(existingId, input.tenantId);
-          return {
-            id: existingId,
-            status: existingStatus?.status ?? 'queued',
-            duplicate: true,
-          };
+          return { id: existingId, status: existingStatus?.status ?? 'queued', duplicate: true };
         }
       }
     }
@@ -182,13 +198,7 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
       const now = Date.now();
       await this.requeueExpired(now);
       const due = (await this.redis.eval(
-        "local items = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', ARGV[1], " +
-          "'LIMIT', 0, ARGV[3]); " +
-          "local claimed = {}; " +
-          "for _, item in ipairs(items) do " +
-          "if redis.call('ZREM', KEYS[1], item) == 1 then " +
-          "redis.call('ZADD', KEYS[2], ARGV[2], item); table.insert(claimed, item); " +
-          "end; end; return claimed;",
+        CLAIM_DUE_SCRIPT,
         2,
         this.queueKey,
         this.processingKey,
@@ -204,10 +214,7 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
         } catch (error) {
           await this.redis.zrem(this.processingKey, member);
           await this.redis.zadd(this.deadKey, Date.now(), member);
-          this.logger.error(
-            'Malformed email queue item moved to dead-letter queue.',
-            error,
-          );
+          this.logger.error('Malformed email queue item moved to dead-letter queue.', error);
           continue;
         }
 
@@ -220,15 +227,12 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
             updatedAt: new Date().toISOString(),
           });
         } catch (error) {
-          const message =
-            error instanceof Error ? error.message : 'Unknown email delivery failure';
+          const message = error instanceof Error ? error.message : 'Unknown email delivery failure';
           await this.retryOrDeadLetter(job, member, message);
         }
       }
     } catch (error) {
-      this.logger.warn(
-        `Email queue poll failed: ${error instanceof Error ? error.message : 'unknown error'}`,
-      );
+      this.logger.warn(`Email queue poll failed: ${error instanceof Error ? error.message : 'unknown error'}`);
     } finally {
       this.processing = false;
     }
@@ -236,11 +240,7 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
 
   private async requeueExpired(now: number): Promise<void> {
     await this.redis.eval(
-      "local items = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', ARGV[1]); " +
-        "for _, item in ipairs(items) do " +
-        "if redis.call('ZREM', KEYS[1], item) == 1 then " +
-          "redis.call('ZADD', KEYS[2], ARGV[1], item); end; " +
-        "end; return #items;",
+      REQUEUE_EXPIRED_SCRIPT,
       2,
       this.processingKey,
       this.queueKey,
@@ -298,9 +298,7 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
         lastError: reason.slice(0, 1000),
         updatedAt,
       });
-      this.logger.error(
-        `Email job ${job.id} moved to dead-letter queue after ${attempts} attempts.`,
-      );
+      this.logger.error(`Email job ${job.id} moved to dead-letter queue after ${attempts} attempts.`);
       return;
     }
 
