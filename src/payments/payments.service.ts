@@ -25,6 +25,7 @@ export interface TapWebhookPayload extends Record<string, unknown> {
 export interface MoyasarWebhookPayload extends Record<string, unknown> {
   id?: string;
   type?: string;
+  created_at?: string;
   secret_token?: string;
   data?: {
     id?: string;
