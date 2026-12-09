@@ -1,9 +1,4 @@
-import {
-  CallHandler,
-  ExecutionContext,
-  Injectable,
-  NestInterceptor,
-} from '@nestjs/common';
+import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { Observable, tap } from 'rxjs';
 import { MetricsService } from './metrics.service';
@@ -18,9 +13,7 @@ export class MetricsInterceptor implements NestInterceptor {
     const response = http.getResponse<Response>();
     const routePath = request.route?.path;
     const route =
-      typeof routePath === 'string'
-        ? `${request.baseUrl ?? ''}${routePath}`
-        : 'unmatched';
+      typeof routePath === 'string' ? `${request.baseUrl ?? ''}${routePath}` : 'unmatched';
     if (route.endsWith('/metrics')) return next.handle();
 
     const method = request.method ?? 'UNKNOWN';
