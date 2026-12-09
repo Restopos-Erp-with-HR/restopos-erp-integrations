@@ -30,7 +30,7 @@ export interface MoyasarWebhookPayload extends Record<string, unknown> {
   };
 }
 
-interface TapCharge {
+export interface TapCharge {
   id: string;
   status: string;
   amount: number;
@@ -49,7 +49,7 @@ interface MoyasarIntent {
   expires_at: string;
 }
 
-interface MoyasarPayment {
+export interface MoyasarPayment {
   id: string;
   status: string;
   amount: number;
