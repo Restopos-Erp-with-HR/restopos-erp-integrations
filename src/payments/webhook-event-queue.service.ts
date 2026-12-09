@@ -1,9 +1,4 @@
-import {
-  Injectable,
-  Logger,
-  OnModuleDestroy,
-  ServiceUnavailableException,
-} from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
 import { createHash } from 'node:crypto';
@@ -36,13 +31,9 @@ export class WebhookEventQueueService implements OnModuleDestroy {
   async enqueue(event: NormalizedPaymentEvent): Promise<{ duplicate: boolean }> {
     const eventKey = createHash('sha256')
       .update(
-        [
-          event.provider,
-          event.eventId,
-          event.paymentId,
-          event.status,
-          event.occurredAt ?? '',
-        ].join(':'),
+        [event.provider, event.eventId, event.paymentId, event.status, event.occurredAt ?? ''].join(
+          ':',
+        ),
       )
       .digest('hex');
     const dedupeKey = `restopos:integration:webhook:dedupe:${eventKey}`;
@@ -73,9 +64,7 @@ export class WebhookEventQueueService implements OnModuleDestroy {
         throw error;
       }
 
-      this.logger.log(
-        `Queued ${event.provider} payment event ${event.eventId} (${event.status})`,
-      );
+      this.logger.log(`Queued ${event.provider} payment event ${event.eventId} (${event.status})`);
       return { duplicate: false };
     } catch {
       throw new ServiceUnavailableException(
