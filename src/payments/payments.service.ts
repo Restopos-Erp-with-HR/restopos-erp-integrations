@@ -26,7 +26,14 @@ export interface MoyasarWebhookPayload extends Record<string, unknown> {
   id?: string;
   type?: string;
   secret_token?: string;
-  data?: { id?: string; status?: string };
+  data?: {
+    id?: string;
+    status?: string;
+    amount?: number;
+    currency?: string;
+    invoice_id?: string | null;
+    metadata?: Record<string, string>;
+  };
 }
 
 interface TapCharge {
