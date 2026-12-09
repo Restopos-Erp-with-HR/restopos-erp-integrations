@@ -1,0 +1,26 @@
+import { IsEmail, IsOptional, IsString, MaxLength } from 'class-validator';
+
+export class QueueEmailDto {
+  @IsEmail()
+  @MaxLength(320)
+  to!: string;
+
+  @IsString()
+  @MaxLength(200)
+  subject!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100_000)
+  text?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500_000)
+  html?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  idempotencyKey?: string;
+}
