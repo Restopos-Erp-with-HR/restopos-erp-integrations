@@ -17,6 +17,19 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Temporary Prettier output diagnostic
+        run: |
+          for file in \
+            src/payments/payments.controller.ts \
+            src/payments/payments.module.ts \
+            src/payments/payments.service.spec.ts \
+            src/payments/payments.service.ts \
+            src/payments/webhook-event-queue.service.ts; do
+            echo "__FORMAT_START__:$file"
+            npx prettier "$file"
+            echo "__FORMAT_END__:$file"
+          done
+
       - name: Format check
         run: npm run format:check
       - name: Lint
