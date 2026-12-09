@@ -33,9 +33,7 @@ export class MetricsService {
     ];
     const metrics = [...this.requests.values()].sort(
       (a, b) =>
-        a.method.localeCompare(b.method) ||
-        a.route.localeCompare(b.route) ||
-        a.status - b.status,
+        a.method.localeCompare(b.method) || a.route.localeCompare(b.route) || a.status - b.status,
     );
 
     for (const metric of metrics) {
