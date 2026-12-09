@@ -1,6 +1,9 @@
-import { IsEmail, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsEmail, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 
 export class QueueEmailDto {
+  @IsUUID()
+  tenantId!: string;
+
   @IsEmail()
   @MaxLength(320)
   to!: string;
@@ -24,4 +27,9 @@ export class QueueEmailDto {
   @IsString()
   @MaxLength(200)
   idempotencyKey?: string;
+}
+
+export class EmailStatusQueryDto {
+  @IsUUID()
+  tenantId!: string;
 }
