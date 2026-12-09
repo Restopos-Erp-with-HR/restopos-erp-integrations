@@ -132,7 +132,7 @@ export class PaymentsService {
       const response = await firstValueFrom(
         this.http.get<TapCharge>(
           `https://api.tap.company/v2/charges/${encodeURIComponent(id)}`,
-          { headers: { Authorization: `Bearer ${secret}` } },
+          { headers: { Authorization: 'Bearer ' + secret } },
         ),
       );
       return response.data;
